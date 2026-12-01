@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## v0.0.41 (2026-12-01)
+
+### Fixes
+
+- **fix: cover commands were rejected by the controller.** `set_cover_command()`
+  sent the generic four-field form `COVER_OPEN,PUSH,0,0` to
+  `/setFunctionManually`, but the cover functions are action-less on the wire:
+  the controller only accepts the bare function name
+  (`GET /setFunctionManually?COVER_OPEN`, docs/HA_ADDON_REFERENCE.md "Cover
+  Control"). The real firmware answered the parameterised form with
+  `ERROR ... I DON'T KNOW THIS OUTPUT WRONG SPELLING OR NOT SUPPORTED`
+  (reported against firmware 1.2.5), which the Home Assistant integration
+  surfaced as "Cover command 'OPEN'/'CLOSE' may have failed". The `COVER_*`
+  keys now carry bare-key `api_template` entries in `DEVICE_PARAMETERS`, so
+  both `set_cover_command()` and a direct `set_switch_state("COVER_OPEN", ...)`
+  emit the documented form. The mock server now enforces the same grammar —
+  bare `COVER_*` accepted, the parameterised form rejected with the firmware's
+  error text — so the divergence cannot return silently.
+
 ## v0.0.40 (2026-10-02)
 
 ### Fixes
