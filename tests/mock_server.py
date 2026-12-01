@@ -115,6 +115,9 @@ class MockController:
             "DOS_6_FLOC": "stopped",
         }
 
+        # Last accepted bare cover command (COVER_OPEN/COVER_CLOSE/COVER_STOP).
+        self.cover_command: str | None = None
+
         self.config: dict[str, Any] = {
             "DOSAGE_phminus_setpoint": 7.2,
             "DOSAGE_chlorine_setpoint_orp": 700,
@@ -474,6 +477,19 @@ async def handle_set_function_manually(request: web.Request) -> web.Response:
     duration = parts[2] if len(parts) > 2 else "0"
     value = parts[3] if len(parts) > 3 else "0"
 
+    # Firmware cover grammar: the COVER_* functions are action-less and only
+    # accept the bare function name. The parameterised form is answered with
+    # the controller's unknown-output error over HTTP 200 (observed on live
+    # hardware, firmware 1.2.5), so the mock must reject it the same way
+    # instead of silently accepting every comma-separated shape.
+    if key in ("COVER_OPEN", "COVER_CLOSE", "COVER_STOP"):
+        if len(parts) > 1:
+            _LOGGER.info("  -> rejected parameterised cover query: %s", query)
+            return web.Response(text="ERROR\nI DON'T KNOW THIS OUTPUT WRONG SPELLING OR NOT SUPPORTED")
+        _ctrl.cover_command = key
+        _LOGGER.info("  -> cover command %s", key)
+        return web.Response(text=f"OK\n{key}\n")
+
     _ctrl.set_switch(key, action)
 
     now_str = datetime.now(tz=UTC).strftime("%d.%m.%Y %H:%M")
@@ -832,6 +848,7 @@ async def handle_mock_state(request: web.Request) -> web.Response:
         "uptime_seconds": round(time.monotonic() - _ctrl.start_time, 1),
         "outputs": _ctrl.outputs,
         "dosing_state": _ctrl.dosing_state,
+        "cover_command": _ctrl.cover_command,
         "sensor_drift": _ctrl.sensor_drift,
         "config": _ctrl.config,
         "firmware": {

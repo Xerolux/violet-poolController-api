@@ -34,6 +34,7 @@ from violet_poolcontroller_api.api import (
     VioletPoolAPI,
     VioletPoolAPIError,
     VioletSetpointError,
+    VioletUnsafeOperationError,
 )
 from violet_poolcontroller_api.circuit_breaker import CircuitBreakerOpenError
 from violet_poolcontroller_api.const_api import (
@@ -841,6 +842,57 @@ async def test_set_light_color_pulse(
     result = await api_client.set_light_color_pulse()
 
     assert result["success"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action", "cover_key"),
+    [
+        ("OPEN", "COVER_OPEN"),
+        ("CLOSE", "COVER_CLOSE"),
+        ("STOP", "COVER_STOP"),
+        ("open", "COVER_OPEN"),
+    ],
+)
+async def test_set_cover_command_wire_format(
+    mock_aioresponse: aioresponses,
+    api_client: VioletPoolAPI,
+    action: str,
+    cover_key: str,
+) -> None:
+    """Cover commands must be the bare function name with no action suffix.
+
+    The controller answers the generic ``COVER_OPEN,PUSH,0,0`` form with
+    "ERROR ... I DON'T KNOW THIS OUTPUT WRONG SPELLING OR NOT SUPPORTED"
+    (live hardware, firmware 1.2.5). The exact mock URL doubles as the
+    assertion: a parameterised request would find no mock and fail.
+    """
+    url = f"http://192.168.1.100/setFunctionManually?{cover_key}"
+    mock_aioresponse.get(url, body=f"OK\n{cover_key}", status=200)
+
+    result = await api_client.set_cover_command(action, acknowledge_unsafe=True)
+
+    assert result["success"] is True
+
+
+@pytest.mark.asyncio
+async def test_set_cover_command_requires_acknowledgement(
+    api_client: VioletPoolAPI,
+) -> None:
+    """Cover movement must stay behind the acknowledge_unsafe gate."""
+    with pytest.raises(VioletUnsafeOperationError):
+        await api_client.set_cover_command("OPEN")
+
+
+@pytest.mark.asyncio
+async def test_set_cover_command_unknown_action(
+    api_client: VioletPoolAPI,
+) -> None:
+    """Unknown cover actions are rejected before any request is sent."""
+    with pytest.raises(VioletPoolAPIError) as exc_info:
+        await api_client.set_cover_command("HALF", acknowledge_unsafe=True)
+
+    assert "Unknown cover action" in str(exc_info.value)
 
 
 @pytest.mark.asyncio

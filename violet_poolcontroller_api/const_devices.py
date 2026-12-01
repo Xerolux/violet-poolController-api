@@ -210,6 +210,23 @@ DEVICE_PARAMETERS: dict[str, dict[str, Any]] = {
         "supports_timer": True,
         "api_template": "REFILL,{action},{duration},0",
     },
+    # NOTE: The cover functions are action-less on the wire. The controller
+    # accepts only the bare function name (GET /setFunctionManually?COVER_OPEN,
+    # docs/HA_ADDON_REFERENCE.md "Cover Control"); the generic
+    # "KEY,ACTION,DURATION,VALUE" form is answered with
+    # "ERROR ... I DON'T KNOW THIS OUTPUT WRONG SPELLING OR NOT SUPPORTED"
+    # (observed on live hardware, firmware 1.2.5). The templates therefore
+    # render the key alone - the PUSH action that set_cover_command() passes
+    # to set_switch_state() is deliberately not emitted.
+    "COVER_OPEN": {
+        "api_template": "COVER_OPEN",
+    },
+    "COVER_CLOSE": {
+        "api_template": "COVER_CLOSE",
+    },
+    "COVER_STOP": {
+        "api_template": "COVER_STOP",
+    },
 }
 
 # Dynamically add extension relays
